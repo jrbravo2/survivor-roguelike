@@ -32,57 +32,65 @@
     return off;
   }
 
-  // 감블러 (GAMBLER) 16x16 도트 캐릭터: 짙은 머리 + 헤드셋 + 안경 + 따뜻한 블루 후드 + 금빛 포인트
+  // 감블러 (GAMBLER) 20x20 도트 캐릭터:
+  // 연금발(살구빛 금발) + 크림 하이라이트 + 동그란 안경 + 실눈 + 분홍 볼터치 + 흰 셔츠 & 어두운 나비넥타이
   const GAMBLER_PALETTE = {
-    h: '#1f2937', // 머리
-    s: '#fde2c4', // 피부
-    g: '#111827', // 안경테
-    l: '#bae6fd', // 안경알 반사
-    e: '#0f172a', // 눈
-    p: '#38bdf8', // 헤드셋 포인트
-    c: '#2563eb', // 블루 후드티
-    d: '#1d4ed8', // 후드 명암
-    y: '#facc15', // 금빛 천사링/포인트 (메르시 오마주)
-    w: '#f8fafc', // 후드 끈/하이라이트
-    b: '#334155', // 바지/신발
+    o: '#171c2b', // 진한 남색 외곽선 & 안경테
+    h: '#f8cf96', // 연금발(살구 금발) 머리
+    y: '#fff4c2', // 머리 밝은 하이라이트
+    z: '#6b4c35', // 구레나룻 포인트
+    s: '#ffefe5', // 밝은 피부색
+    p: '#ffc4cc', // 분홍 볼터치
+    w: '#f8fafc', // 흰 셔츠
+    d: '#cbd5e1', // 셔츠 명암
+    t: '#374151', // 어두운 나비넥타이
+    b: '#1e293b', // 바지/신발
   };
 
   const GAMBLER_FRAME_0 = [
-    '.....yyyyyy.....',
-    '....y......y....',
-    '....hhhhhhhh....',
-    '...hhhhhhhhhh...',
-    '..phhsssssshhp..',
-    '..phsggssggshp..',
-    '..phsglssglshp..',
-    '...hsssssssshh..',
-    '....sccccccs....',
-    '...ccwccccwcc...',
-    '..dccwccccwccd..',
-    '..dccccccccccd..',
-    '...ddccccccdd...',
-    '....bb....bb....',
-    '...bbb....bbb...',
-    '................',
+    '......oooooooo......',
+    '....oohhhhhhhhoo....',
+    '...ohhhhhhhhhhhho...',
+    '..ohyyyyyyyyyyyyho..',
+    '..ohhyyhhhhhhhhhho..',
+    '..ohhhhhhhhhhhhhho..',
+    '..ohhhohhhohhhhhho..',
+    '.oohhzoooosooozhhoo.',
+    '.oshhossossossoshso.',
+    '.ossssooossooosssso.',
+    '.ossspossosssposss..',
+    '..ossppooosooppsso..',
+    '...oossssooosssso...',
+    '....oossstttsssoo...',
+    '...owwwstttttwwwwo..',
+    '..owwwwwtttttwwwwwo.',
+    '..odwwwwwwwwwwwwwdo.',
+    '....oobbb..bbboo....',
+    '....oobbb..bbboo....',
+    '......ooo..ooo......',
   ];
 
   const GAMBLER_FRAME_1 = [
-    '....yyyyyyyy....',
-    '................',
-    '....hhhhhhhh....',
-    '...hhhhhhhhhh...',
-    '..phhsssssshhp..',
-    '..phsggssggshp..',
-    '..phsglssglshp..',
-    '...hsssssssshh..',
-    '....sccccccs....',
-    '...ccwccccwcc...',
-    '..dccwccccwccd..',
-    '..dccccccccccd..',
-    '...ddccccccdd...',
-    '...bb......bb...',
-    '..bbb......bbb..',
-    '................',
+    '......oooooooo......',
+    '....oohhhhhhhhoo....',
+    '...ohhhhhhhhhhhho...',
+    '..ohyyyyyyyyyyyyho..',
+    '..ohhyyhhhhhhhhhho..',
+    '..ohhhhhhhhhhhhhho..',
+    '..ohhhohhhohhhhhho..',
+    '.oohhzoooosooozhhoo.',
+    '.oshhossossossoshso.',
+    '.ossssooossooosssso.',
+    '.ossspossosssposss..',
+    '..ossppooosooppsso..',
+    '...oossssooosssso...',
+    '....oossstttsssoo...',
+    '...owwwstttttwwwwo..',
+    '..owwwwwtttttwwwwwo.',
+    '..odwwwwwwwwwwwwwdo.',
+    '...oobbb....bbboo...',
+    '...oobbb....bbboo...',
+    '.....ooo....ooo.....',
   ];
 
   // 어그로 슬라임 (12x12)
@@ -208,8 +216,8 @@
 
   function getSprites() {
     return {
-      gambler0: bakeSprite('gambler0', GAMBLER_FRAME_0, GAMBLER_PALETTE, 2.4),
-      gambler1: bakeSprite('gambler1', GAMBLER_FRAME_1, GAMBLER_PALETTE, 2.4),
+      gambler0: bakeSprite('gambler0', GAMBLER_FRAME_0, GAMBLER_PALETTE, 2.1),
+      gambler1: bakeSprite('gambler1', GAMBLER_FRAME_1, GAMBLER_PALETTE, 2.1),
       swarmer: bakeSprite('swarmer', SLIME_0, SLIME_PALETTE, 2.3),
       brute: bakeSprite('brute', BRUTE_0, BRUTE_PALETTE, 3.1),
       dasher: bakeSprite('dasher', DASHER_0, DASHER_PALETTE, 2.5),
@@ -229,7 +237,7 @@
     c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, canvasEl.width, canvasEl.height);
     if (characterId === 'gambler') {
-      const sprite = bakeSprite('gambler_portrait', GAMBLER_FRAME_0, GAMBLER_PALETTE, 3.5);
+      const sprite = bakeSprite('gambler_portrait', GAMBLER_FRAME_0, GAMBLER_PALETTE, 2.7);
       const x = Math.floor((canvasEl.width - sprite.width) / 2);
       const y = Math.floor((canvasEl.height - sprite.height) / 2);
       c.drawImage(sprite, x, y);
