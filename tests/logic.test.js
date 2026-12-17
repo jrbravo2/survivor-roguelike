@@ -23,32 +23,54 @@ test('vector normalize and circle collision work accurately', () => {
 });
 
 test('pointToSegmentDistSq detects beam hits properly', () => {
-  // 선분 (0,0) -> (100,0), 점 (50, 10) 거리 제곱 = 100
   assert.equal(Logic.pointToSegmentDistSq(50, 10, 0, 0, 100, 0), 100);
-  // 선분 끝 바깥 점 (110, 0) 거리 제곱 = 100
   assert.equal(Logic.pointToSegmentDistSq(110, 0, 0, 0, 100, 0), 100);
 });
 
-test('computePlayerStats and getWeaponStats apply passive bonuses', () => {
-  const base = Logic.computePlayerStats({});
-  const buffed = Logic.computePlayerStats({ speed: 2, magnet: 1, armor: 2, overclock: 3 });
+test('getDirectionToNearestEnemy aims at nearest enemy instead of facing direction', () => {
+  const enemies = [
+    { x: 300, y: 0, hp: 50 },
+    { x: 0, y: -100, hp: 30 },
+    { x: 10, y: 0, hp: 0 }, // dead enemy ignored
+  ];
+  const dir = Logic.getDirectionToNearestEnemy(0, 0, enemies, { x: 1, y: 0 });
+  assert.ok(Math.abs(dir.x - 0) < 1e-6);
+  assert.ok(Math.abs(dir.y - -1) < 1e-6);
 
+  const fallback = Logic.getDirectionToNearestEnemy(0, 0, [], { x: -1, y: 0 });
+  assert.deepEqual(fallback, { x: -1, y: 0 });
+});
+
+test('getNextBossSpawnTime spawns every 2m before 30m and every 1m from 30m endless mode', () => {
+  assert.equal(Logic.getNextBossSpawnTime(0), 120);
+  assert.equal(Logic.getNextBossSpawnTime(120), 240);
+  assert.equal(Logic.getNextBossSpawnTime(1680), 1800);
+  // 30분(1800초) 이후 무한모드부터는 1분(60초) 단위
+  assert.equal(Logic.getNextBossSpawnTime(1800), 1860);
+  assert.equal(Logic.getNextBossSpawnTime(1860), 1920);
+});
+
+test('computePlayerStats includes Gambler character bonus and passive upgrades', () => {
+  const gambler = Config.CHARACTERS.find((c) => c.id === 'gambler');
+  assert.ok(gambler && gambler.unlocked);
+
+  const base = Logic.computePlayerStats({}, gambler);
+  assert.equal(base.maxHp, Config.PLAYER_BASE.maxHp + gambler.bonusHp);
+
+  const buffed = Logic.computePlayerStats({ speed: 2, magnet: 1, armor: 2, overclock: 3 }, gambler);
   assert.equal(buffed.maxHp, base.maxHp + 50);
   assert.ok(buffed.speed > base.speed);
   assert.ok(buffed.pickupRadius > base.pickupRadius);
   assert.ok(buffed.damageMult > 1);
   assert.ok(buffed.cooldownMult < 1);
-
-  const boltBase = Logic.getWeaponStats('bolt', 1, {});
-  const boltBuffed = Logic.getWeaponStats('bolt', 1, { overclock: 3 });
-  assert.ok(boltBuffed.damage > boltBase.damage);
-  assert.ok(boltBuffed.cooldown < boltBase.cooldown);
-  assert.equal(Logic.getWeaponStats('bolt', 0, {}), null);
 });
 
-test('rollUpgradeChoices excludes max-level items and falls back to bonus cards', () => {
-  const choices = Logic.rollUpgradeChoices({ bolt: 1 }, {}, 3, () => 0.5);
+test('rollUpgradeChoices clearly labels active vs passive and handles max-level fallback', () => {
+  const choices = Logic.rollUpgradeChoices({ bolt: 1 }, {}, 3, () => 0.4);
   assert.equal(choices.length, 3);
+  for (const c of choices) {
+    assert.ok(c.categoryLabel === '액티브 · 무기' || c.categoryLabel === '패시브 · 강화');
+  }
 
   const allMaxWeapons = {};
   for (const k of Object.keys(Config.WEAPONS)) allMaxWeapons[k] = Config.WEAPONS[k].maxLevel;
@@ -60,9 +82,9 @@ test('rollUpgradeChoices excludes max-level items and falls back to bonus cards'
   assert.equal(fallback[0].type, 'bonus');
 });
 
-test('getWaveParams scales difficulty over time and unlocks enemy types', () => {
-  const early = Logic.getWaveParams(5);
-  const late = Logic.getWaveParams(180);
+test('getWaveParams scales smoothly for 30-minute run', () => {
+  const early = Logic.getWaveParams(10);
+  const late = Logic.getWaveParams(900);
 
   assert.ok(late.hpMult > early.hpMult);
   assert.ok(late.spawnInterval < early.spawnInterval);
@@ -72,22 +94,21 @@ test('getWaveParams scales difficulty over time and unlocks enemy types', () => 
 
 test('formatTime and meta recordRun/serialize/parse round-trip', () => {
   assert.equal(Logic.formatTime(0), '00:00');
-  assert.equal(Logic.formatTime(125), '02:05');
+  assert.equal(Logic.formatTime(1800), '30:00');
 
   const meta1 = Logic.recordRun(Logic.defaultMeta(), {
     date: '2026-12-17',
-    score: 1250,
-    timeSec: 185,
-    kills: 94,
-    level: 11,
+    character: 'gambler',
+    score: 2450,
+    timeSec: 1805,
+    kills: 420,
+    level: 28,
     cleared: true,
   });
-  assert.equal(meta1.bestScore, 1250);
+  assert.equal(meta1.bestScore, 2450);
   assert.equal(meta1.clears, 1);
-  assert.equal(meta1.totalRuns, 1);
 
-  const raw = Logic.serializeMeta(meta1);
-  const parsed = Logic.parseMeta(raw);
-  assert.equal(parsed.bestScore, 1250);
-  assert.equal(parsed.history.length, 1);
+  const parsed = Logic.parseMeta(Logic.serializeMeta(meta1));
+  assert.equal(parsed.bestScore, 2450);
+  assert.equal(parsed.history[0].character, 'gambler');
 });

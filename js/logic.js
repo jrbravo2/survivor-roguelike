@@ -1,5 +1,5 @@
 /**
- * 네온 서바이버 (NEON SURVIVOR) - 순수 게임 로직 및 수학 모듈
+ * SOOP SURVIVOR - 순수 게임 로직 및 수학 모듈
  *
  * UI나 Canvas에 의존하지 않는 순수 함수들을 모아 Node.js 단위 테스트로 검증합니다.
  */
@@ -10,14 +10,14 @@
     root.GameLogic = factory(root.GameConfig);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Config) {
-  const SAVE_KEY = 'neon_survivor_meta_v1';
+  const SAVE_KEY = 'soop_survivor_meta_v1';
 
   /**
    * 다음 레벨까지 필요한 경험치 계산
    */
   function xpRequiredForLevel(level) {
     const lv = Math.max(1, Math.floor(level));
-    return Math.round(20 + (lv - 1) * 14 + Math.pow(lv - 1, 1.38) * 5);
+    return Math.round(20 + (lv - 1) * 14 + Math.pow(lv - 1, 1.35) * 4.5);
   }
 
   /**
@@ -48,7 +48,7 @@
   }
 
   /**
-   * 점과 선분 사이의 최단 거리 제곱 (관통 레이저 판정용)
+   * 점과 선분 사이의 최단 거리 제곱 (일자 관통 빔 판정용)
    */
   function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
     const vx = x2 - x1;
@@ -66,18 +66,54 @@
   }
 
   /**
-   * 패시브 레벨이 반영된 플레이어 스탯 계산
+   * 가장 가까운 적이 오는 방향 벡터 계산 (적 목록이 비면 fallback 방향 반환)
    */
-  function computePlayerStats(passives) {
+  function getDirectionToNearestEnemy(px, py, enemies, fallbackDir) {
+    let best = null;
+    let bestD2 = Infinity;
+    for (const e of enemies || []) {
+      if (!e || e.hp <= 0) continue;
+      const d2 = distSq(px, py, e.x, e.y);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = e;
+      }
+    }
+    if (!best) {
+      return fallbackDir ? normalize(fallbackDir.x, fallbackDir.y) : { x: 1, y: 0 };
+    }
+    const n = normalize(best.x - px, best.y - py);
+    return n.x === 0 && n.y === 0 ? { x: 1, y: 0 } : n;
+  }
+
+  /**
+   * 다음 보스 출현 시각(초) 계산
+   * - 30분(1800초) 이전: 2분(120초) 단위 (120, 240, ..., 1800)
+   * - 30분(1800초) 이후 무한모드: 1분(60초) 단위 (1860, 1920, ...)
+   */
+  function getNextBossSpawnTime(prevBossTimeSec) {
+    const prev = Math.max(0, Math.floor(prevBossTimeSec || 0));
+    const victorySec = Config.WORLD.victoryTimeSec;
+    if (prev < victorySec) {
+      return Math.min(victorySec, prev + Config.WORLD.bossIntervalNormalSec);
+    }
+    return prev + Config.WORLD.bossIntervalEndlessSec;
+  }
+
+  /**
+   * 패시브 레벨 + 캐릭터 보너스가 반영된 플레이어 스탯 계산
+   */
+  function computePlayerStats(passives, character) {
     const p = passives || {};
+    const ch = character || {};
     const speedLv = p.speed || 0;
     const magnetLv = p.magnet || 0;
     const armorLv = p.armor || 0;
     const overclockLv = p.overclock || 0;
 
     return {
-      maxHp: Config.PLAYER_BASE.maxHp + armorLv * Config.PASSIVES.armor.hpBonus,
-      speed: Config.PLAYER_BASE.speed * (1 + speedLv * Config.PASSIVES.speed.perLevel),
+      maxHp: Config.PLAYER_BASE.maxHp + (ch.bonusHp || 0) + armorLv * Config.PASSIVES.armor.hpBonus,
+      speed: Config.PLAYER_BASE.speed * (ch.bonusSpeedMult || 1) * (1 + speedLv * Config.PASSIVES.speed.perLevel),
       pickupRadius: Config.PLAYER_BASE.pickupRadius * (1 + magnetLv * Config.PASSIVES.magnet.perLevel),
       damageMult: 1 + overclockLv * Config.PASSIVES.overclock.damageBonus,
       cooldownMult: Math.max(0.45, 1 - overclockLv * Config.PASSIVES.overclock.cooldownReduction),
@@ -85,14 +121,14 @@
   }
 
   /**
-   * 특정 무기의 현재 레벨 + 패시브 반영 스탯 반환
+   * 특정 액티브 무기의 현재 레벨 + 패시브 반영 스탯 반환
    */
-  function getWeaponStats(weaponId, level, passives) {
+  function getWeaponStats(weaponId, level, passives, character) {
     const def = Config.WEAPONS[weaponId];
     if (!def || level <= 0) return null;
     const clampedLv = Math.min(def.maxLevel, Math.max(1, Math.floor(level)));
     const base = def.levels[clampedLv - 1];
-    const pStats = computePlayerStats(passives);
+    const pStats = computePlayerStats(passives, character);
 
     return {
       ...base,
@@ -103,9 +139,7 @@
   }
 
   /**
-   * 레벨업 시 선택 가능한 업그레이드 카드 3장 추출
-   * - 이미 만렙인 항목은 제외
-   * - 모든 항목이 만렙이면 회복/보너스 카드 제공
+   * 레벨업 시 선택 가능한 업그레이드 카드 3장 추출 (액티브/패시브 구분 메타데이터 포함)
    */
   function rollUpgradeChoices(weapons, passives, count = 3, rng = Math.random) {
     const pool = [];
@@ -117,6 +151,7 @@
         const nextLv = curLv + 1;
         pool.push({
           type: 'weapon',
+          categoryLabel: '액티브 · 무기',
           id: def.id,
           name: def.name,
           icon: def.icon,
@@ -135,6 +170,7 @@
       if (curLv < def.maxLevel) {
         pool.push({
           type: 'passive',
+          categoryLabel: '패시브 · 강화',
           id: def.id,
           name: def.name,
           icon: def.icon,
@@ -147,7 +183,6 @@
       }
     }
 
-    // Fisher-Yates 셔플
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -158,10 +193,11 @@
       chosen.push(
         {
           type: 'bonus',
+          categoryLabel: '보너스',
           id: 'heal',
-          name: '긴급 수리 키트',
+          name: '긴급 회복 포션',
           icon: '❤️',
-          color: '#4ade80',
+          color: '#22c55e',
           currentLevel: 0,
           nextLevel: 0,
           isNew: false,
@@ -169,10 +205,11 @@
         },
         {
           type: 'bonus',
+          categoryLabel: '보너스',
           id: 'score',
-          name: '전술 데이터 코어',
-          icon: '💎',
-          color: '#38bdf8',
+          name: '황금 별풍선',
+          icon: '⭐',
+          color: '#eab308',
           currentLevel: 0,
           nextLevel: 0,
           isNew: false,
@@ -184,28 +221,24 @@
   }
 
   /**
-   * 경과 시간(초)에 따른 난이도 배율 및 스폰 구성 계산
+   * 30분 정규 생존 + 무한모드에 맞춘 부드러운 난이도 스케일링
    */
   function getWaveParams(elapsedSec) {
     const t = Math.max(0, elapsedSec);
     const minutes = t / 60;
-    const hpMult = 1 + minutes * 0.38 + Math.pow(minutes, 1.5) * 0.08;
-    const speedMult = Math.min(1.55, 1 + minutes * 0.06);
-    const spawnInterval = Math.max(0.28, 1.18 - minutes * 0.16);
-    const maxEnemies = Math.min(110, Math.floor(24 + minutes * 16));
+    const hpMult = 1 + minutes * 0.24 + Math.pow(minutes, 1.35) * 0.03;
+    const speedMult = Math.min(1.6, 1 + minutes * 0.02);
+    const spawnInterval = Math.max(0.24, 1.15 - minutes * 0.032);
+    const maxEnemies = Math.min(130, Math.floor(22 + minutes * 4.2));
 
-    // 시간대에 따라 등장하는 적 가중치
-    const weights = [{ id: 'swarmer', w: 60 }];
-    if (t >= 20) weights.push({ id: 'dasher', w: 22 });
-    if (t >= 45) weights.push({ id: 'brute', w: 18 });
-    if (t >= 75) weights.push({ id: 'spitter', w: 16 });
+    const weights = [{ id: 'swarmer', w: 58 }];
+    if (t >= 30) weights.push({ id: 'dasher', w: 22 });
+    if (t >= 75) weights.push({ id: 'brute', w: 18 });
+    if (t >= 110) weights.push({ id: 'spitter', w: 16 });
 
     return { hpMult, speedMult, spawnInterval, maxEnemies, weights };
   }
 
-  /**
-   * 가중치 목록에서 적 타입 선택
-   */
   function pickWeighted(weights, rng = Math.random) {
     const total = weights.reduce((acc, item) => acc + item.w, 0);
     let r = rng() * total;
@@ -216,9 +249,6 @@
     return weights[weights.length - 1].id;
   }
 
-  /**
-   * 시간 포맷 (mm:ss)
-   */
   function formatTime(sec) {
     const s = Math.max(0, Math.floor(sec));
     const m = Math.floor(s / 60);
@@ -226,9 +256,6 @@
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
-  /**
-   * 최고 기록 / 전적 저장 데이터 기본값 및 병합
-   */
   function defaultMeta() {
     return {
       version: 1,
@@ -245,6 +272,7 @@
     const base = { ...defaultMeta(), ...(meta || {}) };
     const entry = {
       date: run.date || new Date().toISOString().slice(0, 10),
+      character: run.character || 'gambler',
       score: Math.max(0, Math.floor(run.score || 0)),
       timeSec: Math.max(0, Math.floor(run.timeSec || 0)),
       kills: Math.max(0, Math.floor(run.kills || 0)),
@@ -291,6 +319,8 @@
     normalize,
     circlesOverlap,
     pointToSegmentDistSq,
+    getDirectionToNearestEnemy,
+    getNextBossSpawnTime,
     computePlayerStats,
     getWeaponStats,
     rollUpgradeChoices,
